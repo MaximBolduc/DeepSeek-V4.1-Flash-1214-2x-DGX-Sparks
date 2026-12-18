@@ -498,15 +498,15 @@ if (( ATTIC_ACTIVE[1] == 1 )); then
 fi
 
 cmd1="tf-dsv41 follow /model /assets"
-remote="mkdir -p $WORKER_PREPARED_DIR $WORKER_SESSIONS_DIR $WORKER_RUNTIME_CACHE_DIR && \
+remote="mkdir -p \"$WORKER_PREPARED_DIR\" \"$WORKER_SESSIONS_DIR\" \"$WORKER_RUNTIME_CACHE_DIR\" && \
   docker run -d --name $CONTAINER_NAME $RUN_ARGS $SECCOMP_ARG_WORKER \
-    -v $WORKER_MODEL_DIR:/model:ro \
-    -v $WORKER_ENGRAM_DIR:/engram:ro \
-    -v $WORKER_ASSETS_DIR:/assets:ro \
-    -v $WORKER_RANK_SECRET_FILE:/run/secrets/rank-secret:ro \
-    -v $WORKER_PREPARED_DIR:/prepared \
-    -v $WORKER_SESSIONS_DIR:/sessions \
-    -v $WORKER_RUNTIME_CACHE_DIR:/cache \
+    -v \"$WORKER_MODEL_DIR\":/model:ro \
+    -v \"$WORKER_ENGRAM_DIR\":/engram:ro \
+    -v \"$WORKER_ASSETS_DIR\":/assets:ro \
+    -v \"$WORKER_RANK_SECRET_FILE\":/run/secrets/rank-secret:ro \
+    -v \"$WORKER_PREPARED_DIR\":/prepared \
+    -v \"$WORKER_SESSIONS_DIR\":/sessions \
+    -v \"$WORKER_RUNTIME_CACHE_DIR\":/cache \
     ${ATTIC_VOL_R1} \
     $(envs "${ENGINE_ENV[@]}" "${ATTIC_ENV_R1[@]}" "TF_TP_RANK=1" "TF_TP_ROCE_HCA=${NODE_HCAS[1]}") \
     $(rank_nccl_env 1) \

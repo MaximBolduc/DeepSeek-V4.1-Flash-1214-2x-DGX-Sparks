@@ -79,25 +79,45 @@ dsv41_engine_env AOT_ENV
 ENV_FLAGS=()
 for kv in "${AOT_ENV[@]}"; do ENV_FLAGS+=(-e "$kv"); done
 
-for r in 0 1; do
-  log "Enumerating Triton AOT needs for rank $r (CONTEXT=$CONTEXT, POOL_TOKENS=$POOL_TOKENS, SLOTS=$PARALLEL, DRAFTS=$DRAFTS)"
-  docker run --rm --network none --user "$(id -u):$(id -g)" \
-    "${ENV_FLAGS[@]}" -e "TF_TP_RANK=$r" \
-    -v "$ASSETS_DIR:/assets" \
-    "$IMAGE" tf-dsv41-assets aot-needs /assets/sigs.json "/assets/needs-r${r}.json"
+# Kit override: the enumeration below is pure CPU work that only depends on the
+# serving env, the engine image, the kernel source revisions and sigs.json.
+# Stamp all of those; when the stamp matches an existing complete aot/ tree,
+# skip straight to the completeness check (resume re-runs then cost seconds).
+AOT_FPR_IN="$(
+  {
+    printf 'env\n'; printf '%s\n' "${AOT_ENV[@]}" | sort
+    printf 'image %s\n' "$(docker image inspect "$IMAGE" --format '{{.Id}}' 2>/dev/null)"
+    printf 'tf_rev %s\n' "$REF_TF_REV"
+    printf 'recipe_rev %s\n' "$REF_RECIPE_REV"
+    printf 'sigs %s\n' "$(sha256sum "$ASSETS_DIR/sigs.json" 2>/dev/null | cut -d' ' -f1)"
+  } | sha256sum | cut -d' ' -f1
+)"
+AOT_FPR_FILE="$ASSETS_DIR/aot/env-fingerprint"
 
-  log "Compiling missing sm_121 Triton AOT cubins for rank $r"
-  docker run --rm --network none --gpus all --user "$(id -u):$(id -g)" \
-    -e HOME=/tmp -e TRITON_CACHE_DIR=/tmp/triton-cache \
-    -v "$ASSETS_DIR:/assets" -v "$REF_DIR:/ref:ro" -v "$TOOLS_DIR:/tools:ro" \
-    "$IMAGE" python3 /tools/triton_fill.py compile \
-      --py /ref/src \
-      --needs "/assets/needs-r${r}.json" \
-      --options /tools/dsv41_triton_options.json \
-      --arch 121 \
-      --have /assets/aot \
-      --out /assets/aot
-done
+if [[ -s "$ASSETS_DIR/aot/aot.json" && "$(cat "$AOT_FPR_FILE" 2>/dev/null)" == "$AOT_FPR_IN" ]]; then
+  log "AOT cubins already complete for this env/image/rev fingerprint — enumeration + compile skipped"
+else
+  for r in 0 1; do
+    log "Enumerating Triton AOT needs for rank $r (CONTEXT=$CONTEXT, POOL_TOKENS=$POOL_TOKENS, SLOTS=$PARALLEL, DRAFTS=$DRAFTS)"
+    docker run --rm --network none --user "$(id -u):$(id -g)" \
+      "${ENV_FLAGS[@]}" -e "TF_TP_RANK=$r" \
+      -v "$ASSETS_DIR:/assets" \
+      "$IMAGE" tf-dsv41-assets aot-needs /assets/sigs.json "/assets/needs-r${r}.json"
+
+    log "Compiling missing sm_121 Triton AOT cubins for rank $r"
+    docker run --rm --network none --gpus all --user "$(id -u):$(id -g)" \
+      -e HOME=/tmp -e TRITON_CACHE_DIR=/tmp/triton-cache \
+      -v "$ASSETS_DIR:/assets" -v "$REF_DIR:/ref:ro" -v "$TOOLS_DIR:/tools:ro" \
+      "$IMAGE" python3 /tools/triton_fill.py compile \
+        --py /ref/src \
+        --needs "/assets/needs-r${r}.json" \
+        --options /tools/dsv41_triton_options.json \
+        --arch 121 \
+        --have /assets/aot \
+        --out /assets/aot
+  done
+  printf '%s\n' "$AOT_FPR_IN" > "$AOT_FPR_FILE"
+fi
 
 [[ -s "$ASSETS_DIR/engram-token-map.bin" && -s "$ASSETS_DIR/rope.bin" && -s "$ASSETS_DIR/aot/aot.json" ]] || \
   die "Asset generation incomplete in $ASSETS_DIR"

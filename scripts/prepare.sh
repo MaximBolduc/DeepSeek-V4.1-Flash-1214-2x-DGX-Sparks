@@ -77,7 +77,7 @@ log "Image $IMAGE identical on both Sparks"
 # ---------------------------------------------------------------- 3. local weights (mul1 EXL3) + sync to worker
 [[ -d "$MODEL_DIR" ]] || die "MODEL_DIR does not exist: $MODEL_DIR
   Download the EXL3 checkpoint first, e.g.:
-    hf download \"$MODEL_REPO\" --local-dir \"$MODEL_DIR\"
+    hf download Mia-AiLab/DeepSeek-V4.1-Flash-1214-EXL3-v3-2.9bpw --local-dir \"$MODEL_DIR\"
   Or set MODEL_DIR in scripts/local.sh to your existing checkpoint path."
 for f in config.json tokenizer.json model.safetensors.index.json; do
   [[ -s "$MODEL_DIR/$f" ]] || die "MODEL_DIR $MODEL_DIR is missing $f"
@@ -143,7 +143,7 @@ if [[ $have_r0 -eq 0 || $have_r1 -eq 0 ]]; then
     docker run --rm --network none --user "$(id -u):$(id -g)" \
       -v "$HF_CACHE:/hf:ro" -v "$R1_STAGE:/out" \
       "$IMAGE" tf-dsv41-engram-pack pack "/hf/$ESNAP_REL" /out --rank 1 --world 2
-    W_ENGRAM_RESOLVED=$(worker 1 "mkdir -p $WORKER_ENGRAM_DIR && eval echo $WORKER_ENGRAM_DIR")
+    W_ENGRAM_RESOLVED=$(worker 1 "mkdir -p \"$WORKER_ENGRAM_DIR\" && printf '%s\n' \"$WORKER_ENGRAM_DIR\"")
     rsync -a --info=progress2 "$R1_STAGE/" "$(worker_host 1):$W_ENGRAM_RESOLVED/"
     rm -rf "$R1_STAGE"
   fi
@@ -153,7 +153,7 @@ fi
 
 # ---------------------------------------------------------------- 5. runtime assets (token map, rope.bin, Triton AOT)
 ./scripts/generate_assets.sh
-W_ASSETS_RESOLVED=$(worker 1 "mkdir -p $WORKER_ASSETS_DIR $WORKER_PREPARED_DIR $WORKER_SESSIONS_DIR $WORKER_RUNTIME_CACHE_DIR && eval echo $WORKER_ASSETS_DIR")
+W_ASSETS_RESOLVED=$(worker 1 "mkdir -p \"$WORKER_ASSETS_DIR\" \"$WORKER_PREPARED_DIR\" \"$WORKER_SESSIONS_DIR\" \"$WORKER_RUNTIME_CACHE_DIR\" && printf '%s\n' \"$WORKER_ASSETS_DIR\"")
 log "Syncing runtime assets to $(worker_host 1):$W_ASSETS_RESOLVED"
 rsync -a --delete "$ASSETS_DIR/" "$(worker_host 1):$W_ASSETS_RESOLVED/"
 
